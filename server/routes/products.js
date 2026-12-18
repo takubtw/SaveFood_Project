@@ -1,0 +1,11 @@
+const express=require("express");
+const {pool}=require("../db");
+const {authenticateToken}=require("../middleware/auth");
+const {validateProduct}=require("../utils");
+const router=express.Router();
+router.use(authenticateToken);
+router.get("/",async(req,res)=>{try{const r=await pool.query("SELECT id,name,category,quantity,unit,expiry_date,used FROM products WHERE user_id=$1 AND used=FALSE ORDER BY expiry_date ASC,id DESC",[req.user.userId]);res.json({products:r.rows});}catch(e){console.error(e);res.status(500).json({error:"Could not load products."});}});
+router.post("/",async(req,res)=>{const error=validateProduct(req.body);if(error)return res.status(400).json({error});try{const {name,category="Other",quantity=1,unit="pcs",expiryDate}=req.body;const r=await pool.query("INSERT INTO products(user_id,name,category,quantity,unit,expiry_date) VALUES($1,$2,$3,$4,$5,$6) RETURNING *",[req.user.userId,name.trim(),category,Number(quantity),unit,expiryDate]);res.status(201).json({product:r.rows[0]});}catch(e){console.error(e);res.status(500).json({error:"Could not add product."});}});
+router.put("/:id",async(req,res)=>{const error=validateProduct(req.body);if(error)return res.status(400).json({error});try{const {name,category="Other",quantity=1,unit="pcs",expiryDate}=req.body;const r=await pool.query("UPDATE products SET name=$1,category=$2,quantity=$3,unit=$4,expiry_date=$5 WHERE id=$6 AND user_id=$7 RETURNING *",[name.trim(),category,Number(quantity),unit,expiryDate,req.params.id,req.user.userId]);if(!r.rowCount)return res.status(404).json({error:"Product not found."});res.json({product:r.rows[0]});}catch(e){console.error(e);res.status(500).json({error:"Could not update product."});}});
+router.delete("/:id",async(req,res)=>{try{const r=await pool.query("DELETE FROM products WHERE id=$1 AND user_id=$2 RETURNING id",[req.params.id,req.user.userId]);if(!r.rowCount)return res.status(404).json({error:"Product not found."});res.json({message:"Product deleted."});}catch(e){res.status(500).json({error:"Could not delete product."});}});
+module.exports=router;
